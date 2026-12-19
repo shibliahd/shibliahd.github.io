@@ -45,13 +45,13 @@ const D = (() => {
         tooltip:{backgroundColor:t.card, titleColor:t.ink, bodyColor:t.ink, borderColor:t.grid, borderWidth:1, padding:10,
           callbacks: opts.tip ? {label: opts.tip} : {}}},
       scales: type === 'doughnut' ? {} : {
-        x:{grid:{display: !!opts.xgrid, color:t.grid}, ticks:{color:t.muted, maxRotation:0, autoSkip:true, callback: opts.xfmt}, stacked: !!opts.stacked, border:{color:t.grid}, ...(opts.x||{})},
-        y:{grid:{color:t.grid, display: !opts.ygridOff}, ticks:{color:t.muted, callback: opts.yfmt}, beginAtZero:true, stacked: !!opts.stacked, border:{display:false}, ...(opts.y||{})}
+        x:{grid:{display: !!opts.xgrid, color:t.grid}, ticks:{color:t.muted, maxRotation:0, autoSkip:true, ...(opts.xfmt?{callback:opts.xfmt}:{})}, stacked: !!opts.stacked, border:{color:t.grid}, ...(opts.x||{})},
+        y:{grid:{color:t.grid, display: !opts.ygridOff}, ticks:{color:t.muted, ...(opts.yfmt?{callback:opts.yfmt}:{})}, beginAtZero:true, stacked: !!opts.stacked, border:{display:false}, ...(opts.y||{})}
       },
       indexAxis: opts.horizontal ? 'y' : 'x',
     };
     if (opts.horizontal) { // swap grid styling for horizontal bars
-      base.scales.x.grid = {color:t.grid}; base.scales.x.ticks.callback = opts.yfmt; base.scales.y.grid = {display:false}; base.scales.y.ticks.callback = undefined;
+      base.scales.x.grid = {color:t.grid}; delete base.scales.x.ticks.callback; if (opts.yfmt) base.scales.x.ticks.callback = opts.yfmt; base.scales.y.grid = {display:false}; delete base.scales.y.ticks.callback;
     }
     data.datasets.forEach(ds => {
       if (type === 'bar') { ds.borderRadius = ds.borderRadius ?? 4; ds.borderSkipped = 'start'; ds.maxBarThickness = ds.maxBarThickness ?? 38; }
