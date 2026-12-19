@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>US Motorcycle Price Dashboard · Shibli Ahmed</title>
+<meta name="description" content="Interactive dashboard: how fast motorcycles lose value in the US, by brand, type, age and mileage. 6,297 dealer listings.">
+<link rel="stylesheet" href="../assets/dash.css?v=2">
+<style>:root{--accent:#b7791f}@media (prefers-color-scheme:dark){:root{--accent:#e0a83a}}</style>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><a href="/">← Shibli Ahmed</a><span><a href="https://github.com/shibliahd/us-motorcycle-price-analysis">SQL code and full findings on GitHub</a></span></div>
+  <h1>US Motorcycle Price Dashboard</h1>
+  <p class="lede">6,297 new and used motorcycles listed by US dealers in April 2023, from BMW, Ducati, KTM, Royal Enfield, Suzuki and Yamaha. Filter by brand, segment, condition and mileage to see what bikes cost and how much value they keep.</p>
+  <div class="filters" id="filters"></div>
+  <div class="kpis" id="kpis"></div>
+  <div class="grid">
+    <div class="card wide">
+      <h2>Price against age</h2><p class="sub">Each dot is one used bike. Hover for the model, year and miles</p>
+      <div class="chart"><canvas id="scatter"></canvas></div>
+      <details class="table" id="scatterT"></details>
+    </div>
+    <div class="card">
+      <h2>Value kept by age</h2><p class="sub">Used price as % of the same model's new price, median</p>
+      <div class="chart"><canvas id="age"></canvas></div>
+      <details class="table" id="ageT"></details>
+    </div>
+    <div class="card">
+      <h2>Value kept by mileage</h2><p class="sub">Used price as % of new price, median</p>
+      <div class="chart"><canvas id="miles"></canvas></div>
+      <details class="table" id="milesT"></details>
+    </div>
+    <div class="card">
+      <h2>Median price by brand</h2><p class="sub">Asking price, new and used</p><div class="legend"><span><i style="background:var(--accent)"></i>New</span><span><i style="background:var(--gray)"></i>Used</span></div>
+      <div class="chart"><canvas id="brand"></canvas></div>
+      <details class="table" id="brandT"></details>
+    </div>
+    <div class="card">
+      <h2>Value kept by segment</h2><p class="sub">Used price as % of new price, median (segments with 15+ bikes)</p>
+      <div class="chart"><canvas id="seg"></canvas></div>
+      <details class="table" id="segT"></details>
+    </div>
+  </div>
+  <p class="note">Data: <a href="https://www.kaggle.com/datasets/joyshil0599/comprehensive-motorcycles-dataset">Kaggle, USA Comprehensive Motorcycles Dataset 9k+</a> (Joy Shil, CC0). 1,331 duplicate listings removed. Prices are asking prices. "Value kept" = a used bike's price ÷ the median new price of the same model in the data; 1,380 used listings have a matching new model.</p>
+</div>
+<script src="../assets/dash.js?v=2"></script>
+<script>
+
+fetch('data.json').then(r=>r.json()).then(DATA=>{
+  const R=DATA.rows.map(a=>({b:a[0],bike:a[1],n:a[2],y:a[3],s:a[4],age:a[5],p:a[6],mi:a[7],k:a[8]}));
+  const MB=['Under 1K','1K–5K','5K–10K','10K–20K','Over 20K'], mb=m=>m==null?-1:m<=1000?0:m<=5000?1:m<=10000?2:m<=20000?3:4;
+  const AB=['0–1','2–3','4–5','6–8','9+'], ab=a=>a<=1?0:a<=3?1:a<=5?2:a<=8?3:4;
+  const med=a=>{a=a.filter(v=>v!=null).sort((x,y)=>x-y);if(!a.length)return NaN;const m=a.length>>1;return a.length%2?a[m]:(a[m-1]+a[m])/2};
+  let F;
+  const pick=(st,skip={})=>R.filter(r=>(skip.b||st.b==='all'||r.b==+st.b)&&(st.s==='all'||r.s==+st.s)&&(skip.n||st.n==='all'||r.n==+st.n)&&(st.m==='all'||mb(r.mi)==+st.m));
+  function kept(id,labels,groups,minN=1,horiz=false){
+    const t=D.theme(),A=t.accent, v=groups.map(g=>g.length>=minN?100*med(g.map(r=>r.k)):NaN);
+    const keep=labels.map((l,i)=>i).filter(i=>isFinite(v[i])), L=keep.map(i=>labels[i]), V=keep.map(i=>v[i]), G=keep.map(i=>groups[i]);
+    const lo=Math.min(...V);
+    D.chart(id,'bar',{labels:L,datasets:[{data:V,backgroundColor:V.map(x=>x===lo?A:t.gray)}]},{horizontal:horiz,mode:'nearest',yfmt:x=>x+'%',[horiz?'x':'y']:{max:100,min:0},tip:c=>` ${D.fmt.pct(c.raw,0)} kept (${G[c.dataIndex].length} bikes)`});
+    D.table(id+'T',['Group','Matched used bikes','Median value kept'],L.map((l,i)=>[l,G[i].length,D.fmt.pct(V[i],0)]));
+  }
+  function render(st){
+    F=st; const t=D.theme(),A=t.accent, rows=pick(st), n=rows.length, used=rows.filter(r=>!r.n), m=used.filter(r=>r.k!=null);
+    D.kpis(document.getElementById('kpis'),[
+      {l:'Listings',v:D.fmt.int(n),s:D.fmt.pct(n?100*rows.filter(r=>r.n).length/n:NaN,0)+' new bikes'},
+      {l:'Median new price',v:isFinite(med(rows.filter(r=>r.n).map(r=>r.p)))?'$'+D.fmt.int(med(rows.filter(r=>r.n).map(r=>r.p))):'–',s:'asking price'},
+      {l:'Median used price',v:isFinite(med(used.map(r=>r.p)))?'$'+D.fmt.int(med(used.map(r=>r.p))):'–',s:D.fmt.int(used.length)+' used bikes'},
+      {l:'Value kept',v:isFinite(med(m.map(r=>r.k)))?D.fmt.pct(100*med(m.map(r=>r.k)),0):'–',s:'used vs new, '+m.length+' matched'},
+      {l:'Median miles',v:isFinite(med(used.map(r=>r.mi)))?D.fmt.int(med(used.map(r=>r.mi))):'–',s:'used bikes with mileage'},
+    ]);
+    // scatter: used bikes, price vs age (cap age at 40, price at 40K for readability)
+    const sc=used.filter(r=>r.p!=null&&r.age<=40&&r.p<=40000);
+    D.chart('scatter','scatter',{datasets:[{data:sc.map(r=>({x:r.age,y:r.p})),backgroundColor:A+'66',borderColor:A,pointRadius:3,pointHoverRadius:6}]},
+      {mode:'nearest',x:{type:'linear',min:0,max:40,title:{display:true,text:'Age in years',color:t.muted},grid:{color:t.grid}},yfmt:v=>'$'+v/1000+'K',
+       tip:c=>{const r=sc[c.dataIndex];return ` ${DATA.brands[r.b]} ${r.bike} · ${r.y} · $${D.fmt.int(r.p)}`+(r.mi!=null?` · ${D.fmt.int(r.mi)} mi`:'')}});
+    D.table('scatterT',['Brand','Model','Year','Price','Miles'],sc.slice().sort((a,b)=>b.p-a.p).slice(0,50).map(r=>[DATA.brands[r.b],r.bike,r.y,'$'+D.fmt.int(r.p),r.mi==null?'–':D.fmt.int(r.mi)]));
+    kept('age',AB,AB.map((_,i)=>m.filter(r=>ab(r.age)===i)));
+    kept('miles',MB,MB.map((_,i)=>m.filter(r=>mb(r.mi)===i)));
+    const rb=pick(st,{b:1,n:1}), BB=DATA.brands.map((b,i)=>[b,med(rb.filter(r=>r.b===i&&r.n).map(r=>r.p)),med(rb.filter(r=>r.b===i&&!r.n).map(r=>r.p))]).filter(v=>isFinite(v[1])||isFinite(v[2])).sort((a,b)=>(b[1]||0)-(a[1]||0));
+    D.chart('brand','bar',{labels:BB.map(v=>v[0]),datasets:[{label:'New',data:BB.map(v=>v[1]),backgroundColor:A},{label:'Used',data:BB.map(v=>v[2]),backgroundColor:t.gray}]},
+      {horizontal:true,yfmt:v=>'$'+v/1000+'K',tip:c=>` ${c.dataset.label}: $${D.fmt.int(c.raw)}`});
+    D.table('brandT',['Brand','Median new','Median used'],BB.map(v=>[v[0],isFinite(v[1])?'$'+D.fmt.int(v[1]):'–',isFinite(v[2])?'$'+D.fmt.int(v[2]):'–']));
+    kept('seg',DATA.segments,DATA.segments.map((_,i)=>m.filter(r=>r.s===i)),15,true);
+  }
+  D.filters(document.getElementById('filters'),[
+    {key:'b',label:'Brand',options:DATA.brands.map((b,i)=>({v:i,t:b}))},
+    {key:'s',label:'Segment',options:DATA.segments.map((s,i)=>({v:i,t:s}))},
+    {key:'n',label:'Condition',options:[{v:1,t:'New'},{v:0,t:'Used'}]},
+    {key:'m',label:'Mileage',options:MB.map((l,i)=>({v:i,t:l}))},
+  ],render);
+  D.onTheme(()=>render(F));
+});
+</script>
+</body>
+</html>
