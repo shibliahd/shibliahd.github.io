@@ -19,7 +19,7 @@
   <div class="grid">
     <div class="card wide">
       <h2>Skills employers ask for</h2><p class="sub">Share of postings that name each skill</p>
-      <div class="chart"><canvas id="skills"></canvas></div>
+      <div class="chart" style="height:360px"><canvas id="skills"></canvas></div>
       <details class="table" id="skillsT"></details>
     </div>
     <div class="card">
@@ -67,7 +67,7 @@ fetch('data.json').then(r=>r.json()).then(DATA=>{
     ]);
     const S=DATA.skills.map(s=>[SK[s]||s,pct(rows.filter(r=>r['skill_'+s]).length),s]).sort((a,b)=>b[1]-a[1]).filter(v=>v[1]>0);
     const top=S.length?S[0][1]:0;
-    D.chart('skills','bar',{labels:S.map(v=>v[0]),datasets:[{data:S.map(v=>v[1]),backgroundColor:S.map(v=>v[1]>=top-0.01?A:t.gray)}]},{mode:'nearest',yfmt:x=>x+'%',tip:c=>` ${D.fmt.pct(c.raw)} of postings`});
+    D.chart('skills','bar',{labels:S.map(v=>v[0]),datasets:[{data:S.map(v=>v[1]),backgroundColor:S.map(v=>v[1]>=top-0.01?A:t.gray)}]},{horizontal:true,mode:'nearest',yfmt:x=>x+'%',tip:c=>` ${D.fmt.pct(c.raw)} of postings`});
     D.table('skillsT',['Skill','Share of postings'],S.map(v=>[v[0],D.fmt.pct(v[1])]));
     const EL=['0–1 yrs','2 yrs','3–4 yrs','5+ yrs','Not stated'], E=EL.map((_,i)=>pct(rows.filter(r=>r.eb===i).length));
     D.chart('exp','bar',{labels:EL,datasets:[{data:E,backgroundColor:E.map((v,i)=>i<2?A:t.gray)}]},{mode:'nearest',yfmt:x=>x+'%',tip:c=>` ${D.fmt.pct(c.raw)} of postings`});
