@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Supply Chain Dashboard · Shibli Ahmed</title>
+<meta name="description" content="Interactive supply chain dashboard for a makeup brand: 100 SKUs, suppliers, carriers, inspections and stock risk.">
+<link rel="stylesheet" href="../assets/dash.css?v=2">
+<style>:root{--accent:#11847c}@media (prefers-color-scheme:dark){:root{--accent:#2fb3a8}}</style>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><a href="/">← Shibli Ahmed</a><span><a href="https://github.com/shibliahd/supply-chain-excel-dashboard">Excel workbook and full findings on GitHub</a></span></div>
+  <h1>Supply Chain Dashboard</h1>
+  <p class="lede">100 products from a makeup and fashion brand, with their suppliers, carriers, quality checks and stock. Filter by product type, supplier, carrier and transport mode, and move the slider to change what counts as low stock.</p>
+  <div class="filters" id="filters"></div>
+  <div class="kpis" id="kpis"></div>
+  <div class="grid">
+    <div class="card">
+      <h2>Failed inspections by supplier</h2><p class="sub">Share of products that failed quality inspection</p>
+      <div class="chart"><canvas id="sup"></canvas></div>
+      <details class="table" id="supT"></details>
+    </div>
+    <div class="card">
+      <h2>Defect rate by carrier</h2><p class="sub">Average defect rate</p>
+      <div class="chart"><canvas id="car"></canvas></div>
+      <details class="table" id="carT"></details>
+    </div>
+    <div class="card">
+      <h2>Transport cost by mode</h2><p class="sub">Average cost per shipment</p>
+      <div class="chart"><canvas id="mode"></canvas></div>
+      <details class="table" id="modeT"></details>
+    </div>
+    <div class="card">
+      <h2>Revenue by product type</h2><p class="sub">Revenue generated</p>
+      <div class="chart"><canvas id="type"></canvas></div>
+      <details class="table" id="typeT"></details>
+    </div>
+    <div class="card wide">
+      <h2>Low-stock products</h2><p class="sub">Products below the stock threshold, by units sold</p><p class="sub" style="margin-top:-4px"><label for="thr">Low stock means fewer than <b id="thrv">10</b> units: </label><input id="thr" type="range" min="1" max="50" value="10" style="vertical-align:middle;width:220px;accent-color:var(--accent)"></p>
+      <div class="chart"><canvas id="low"></canvas></div>
+      <details class="table" id="lowT"></details>
+    </div>
+  </div>
+  <p class="note">Data: <a href="https://www.kaggle.com/datasets/harshsingh2209/supply-chain-analysis">Kaggle, Supply Chain Analysis</a>. Defect rate is the share of units with defects. Transport cost is the cost per shipment in the data. The same numbers are built with live formulas in the Excel workbook on GitHub.</p>
+</div>
+<script src="../assets/dash.js?v=2"></script>
+<script>
+
+fetch('data.json').then(r=>r.json()).then(DATA=>{
+  const C=DATA.cols, R=DATA.rows.map(a=>Object.fromEntries(C.map((c,i)=>[c,a[i]])));
+  const u=k=>[...new Set(R.map(r=>r[k]))].sort(), cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
+  let F; const thr=document.getElementById('thr');
+  const pick=st=>R.filter(r=>['type','supplier','carrier','mode'].every(k=>st[k]==='all'||r[k]===st[k]));
+  const avg=(x,f)=>x.length?D.sum(x,f)/x.length:NaN;
+  function hb(id,keys,vals,fmt,hiMax,head,cnt){
+    const t=D.theme(),A=t.accent, best=hiMax?Math.max(...vals.filter(isFinite)):Math.min(...vals.filter(isFinite));
+    D.chart(id,'bar',{labels:keys.map(cap),datasets:[{data:vals,backgroundColor:vals.map(v=>v===best?A:t.gray)}]},{horizontal:true,mode:'nearest',yfmt:fmt,tip:c=>` ${fmt(c.raw)} (${cnt[c.dataIndex]} products)`});
+    D.table(id+'T',[head,'Products','Value'],keys.map((k,i)=>[cap(k),cnt[i],fmt(vals[i])]));
+  }
+  function render(st){
+    F=st; const t=D.theme(),A=t.accent, rows=pick(st), n=rows.length, T=+thr.value; document.getElementById('thrv').textContent=T;
+    const low=rows.filter(r=>r.stock<T), sold=D.sum(rows,r=>r.sold);
+    D.kpis(document.getElementById('kpis'),[
+      {l:'Products',v:n,s:D.fmt.int(sold)+' units sold'},
+      {l:'Revenue',v:D.fmt.money(D.sum(rows,r=>r.rev)),s:'generated'},
+      {l:'Passed inspection',v:D.fmt.pct(100*rows.filter(r=>r.insp==='Pass').length/n,0),s:D.fmt.pct(100*rows.filter(r=>r.insp==='Fail').length/n,0)+' failed, rest pending'},
+      {l:'Defect rate',v:D.fmt.pct(avg(rows,r=>r.defect),2),s:'average'},
+      {l:'Low stock',v:low.length+' products',s:D.fmt.pct(sold?100*D.sum(low,r=>r.sold)/sold:0,0)+' of units sold'},
+    ]);
+    const by=(k,f)=>{const ks=u(k).filter(v=>rows.some(r=>r[k]===v));return [ks,ks.map(v=>f(rows.filter(r=>r[k]===v))),ks.map(v=>rows.filter(r=>r[k]===v).length)]};
+    let [k,v,c]=by('supplier',x=>100*x.filter(r=>r.insp==='Fail').length/x.length); hb('sup',k,v,x=>D.fmt.pct(x,0),true,'Supplier',c);
+    [k,v,c]=by('carrier',x=>avg(x,r=>r.defect)); hb('car',k,v,x=>D.fmt.pct(x,2),false,'Carrier',c);
+    [k,v,c]=by('mode',x=>avg(x,r=>r.cost)); hb('mode',k,v,x=>'$'+Math.round(x),false,'Mode',c);
+    [k,v,c]=by('type',x=>D.sum(x,r=>r.rev)); hb('type',k,v,x=>D.fmt.money(x),true,'Product type',c);
+    const L=low.sort((a,b)=>b.sold-a.sold);
+    D.chart('low','bar',{labels:L.map(r=>r.sku),datasets:[{data:L.map(r=>r.sold),backgroundColor:A}]},{mode:'nearest',yfmt:x=>D.fmt.int(x),tip:c=>{const r=L[c.dataIndex];return ` ${cap(r.type)} · ${D.fmt.int(r.sold)} sold · ${r.stock} in stock · ${r.supplier}`}});
+    D.table('lowT',['SKU','Type','Units sold','In stock','Supplier'],L.map(r=>[r.sku,cap(r.type),D.fmt.int(r.sold),r.stock,r.supplier]));
+  }
+  thr.oninput=()=>render(F);
+  D.filters(document.getElementById('filters'),[
+    {key:'type',label:'Product type',options:u('type').map(v=>({v,t:cap(v)}))},
+    {key:'supplier',label:'Supplier',options:u('supplier').map(v=>({v,t:v}))},
+    {key:'carrier',label:'Carrier',options:u('carrier').map(v=>({v,t:v}))},
+    {key:'mode',label:'Transport mode',options:u('mode').map(v=>({v,t:v}))},
+  ],render);
+  D.onTheme(()=>render(F));
+});
+</script>
+</body>
+</html>

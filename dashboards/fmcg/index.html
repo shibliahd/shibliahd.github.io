@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FMCG Sales Dashboard · Shibli Ahmed</title>
 <meta name="description" content="Interactive FMCG sales dashboard: 190K daily sales records, 2022-2024. Filter by year, category, channel, region and promotion.">
-<link rel="stylesheet" href="../assets/dash.css">
+<link rel="stylesheet" href="../assets/dash.css?v=2">
 <style>:root{--accent:#e8741e}@media (prefers-color-scheme:dark){:root{--accent:#f08a3c}}</style>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 </head>
@@ -48,7 +48,7 @@
   </div>
   <p class="note">Data: <a href="https://www.kaggle.com/">Kaggle, FMCG Daily Sales Data 2022–2024</a> (Beata Faron, CC0). 3 rows with negative values were removed. 2022 starts on January 21, so its January is partial. Revenue = unit price × units sold.</p>
 </div>
-<script src="../assets/dash.js"></script>
+<script src="../assets/dash.js?v=2"></script>
 <script>
 const MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 fetch('data.json').then(r=>r.json()).then(DATA=>{

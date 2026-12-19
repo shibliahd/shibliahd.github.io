@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bank Telemarketing Dashboard · Shibli Ahmed</title>
+<meta name="description" content="Interactive dashboard: which bank customers sign up for a term deposit after a sales call, from 11,162 customers.">
+<link rel="stylesheet" href="../assets/dash.css?v=2">
+<style>:root{--accent:#1f9a5a}@media (prefers-color-scheme:dark){:root{--accent:#3dbb76}}</style>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><a href="/">← Shibli Ahmed</a><span><a href="https://github.com/shibliahd/bank-telemarketing-analysis">SQL code and full findings on GitHub</a></span></div>
+  <h1>Bank Telemarketing Dashboard</h1>
+  <p class="lede">11,162 customers a Portuguese bank called to sell a term deposit. Filter by job, marital status, education, contact type and housing loan to see who signs up and when calling more stops working.</p>
+  <div class="filters" id="filters"></div>
+  <div class="kpis" id="kpis"></div>
+  <div class="grid">
+    <div class="card">
+      <h2>More calls, fewer sign-ups</h2><p class="sub">Sign-up rate, by number of calls to the same customer</p>
+      <div class="chart"><canvas id="calls"></canvas></div>
+      <details class="table" id="callsT"></details>
+    </div>
+    <div class="card">
+      <h2>Past wins predict the next one</h2><p class="sub">Sign-up rate, by result of the last campaign</p>
+      <div class="chart"><canvas id="pout"></canvas></div>
+      <details class="table" id="poutT"></details>
+    </div>
+    <div class="card wide">
+      <h2>Busy months convert worst</h2><p class="sub">Sign-up rate by month. Hover to see each month's share of calls</p>
+      <div class="chart"><canvas id="month"></canvas></div>
+      <details class="table" id="monthT"></details>
+    </div>
+    <div class="card">
+      <h2>Young and older customers sign up most</h2><p class="sub">Sign-up rate, by age</p>
+      <div class="chart"><canvas id="age"></canvas></div>
+      <details class="table" id="ageT"></details>
+    </div>
+    <div class="card">
+      <h2>Customers with savings sign up more</h2><p class="sub">Sign-up rate, by account balance (euros)</p>
+      <div class="chart"><canvas id="bal"></canvas></div>
+      <details class="table" id="balT"></details>
+    </div>
+  </div>
+  <p class="note">Data: <a href="https://www.kaggle.com/datasets/janiobachmann/bank-marketing-dataset">Kaggle, Bank Marketing</a> (from the UCI Bank Marketing study). This sample is balanced (47% yes), so sign-up rates are higher than a real campaign. Compare groups with each other, not with real-world rates.</p>
+</div>
+<script src="../assets/dash.js?v=2"></script>
+<script>
+
+fetch('data.json').then(r=>r.json()).then(DATA=>{
+  const C=DATA.cols, X=DATA.dicts, R=DATA.rows.map(a=>Object.fromEntries(C.map((c,i)=>[c,a[i]])));
+  const MO=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+  R.forEach(r=>{r.mon=MO.indexOf(X.month[r.month]); r.cb=r.campaign<=3?r.campaign-1:r.campaign<=5?3:r.campaign<=10?4:5;
+    r.ab=r.age<25?0:r.age<35?1:r.age<45?2:r.age<55?3:r.age<65?4:5; r.bb=r.balance<=0?0:r.balance<=1000?1:r.balance<=5000?2:3});
+  let F; const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
+  const pick=st=>R.filter(r=>['job','marital','education','contact','housing'].every(k=>st[k]==='all'||r[k]==+st[k]));
+  const rate=x=>x.length?100*D.sum(x,r=>r.deposit)/x.length:NaN;
+  function bars(id,labels,groups,opt={}){
+    const t=D.theme(),A=t.accent, v=groups.map(rate);
+    const hi=opt.hi||((x,i)=>x===Math.max(...v.filter(isFinite)));
+    D.chart(id,opt.type||'bar',{labels,datasets:[{data:v,backgroundColor:v.map((x,i)=>hi(x,i)?A:t.gray),borderColor:A,pointBackgroundColor:A,pointRadius:4}]},
+      {mode:'nearest',yfmt:x=>x+'%',y:{max:100},tip:opt.tip||(c=>` ${D.fmt.pct(c.raw)} signed up (${D.fmt.int(groups[c.dataIndex].length)} customers)`)});
+    D.table(id+'T',['Group','Customers','Sign-up rate'],labels.map((l,i)=>[l,D.fmt.int(groups[i].length),D.fmt.pct(v[i])]));
+  }
+  function render(st){
+    F=st; const rows=pick(st), n=rows.length, ps=rows.filter(r=>X.poutcome[r.poutcome]==='success');
+    D.kpis(document.getElementById('kpis'),[
+      {l:'Customers called',v:D.fmt.int(n),s:'in this view'},
+      {l:'Signed up',v:D.fmt.pct(rate(rows)),s:D.fmt.int(D.sum(rows,r=>r.deposit))+' customers'},
+      {l:'Calls per customer',v:D.fmt.num(D.sum(rows,r=>r.campaign)/n),s:'average this campaign'},
+      {l:'After 1 call',v:D.fmt.pct(rate(rows.filter(r=>r.campaign===1))),s:'sign-up rate'},
+      {l:'Won last time',v:D.fmt.pct(rate(ps)),s:'sign-up rate, '+D.fmt.int(ps.length)+' customers'},
+    ]);
+    bars('calls',['1','2','3','4–5','6–10','11+'],[0,1,2,3,4,5].map(i=>rows.filter(r=>r.cb===i)),{type:'line',hi:(x,i)=>i===0});
+    const PO=['success','other','failure','unknown'];
+    bars('pout',['Success','Other','Failure','Not called before'],PO.map(p=>rows.filter(r=>X.poutcome[r.poutcome]===p)));
+    const MG=MO.map((m,i)=>rows.filter(r=>r.mon===i));
+    const busiest=MG.reduce((b,g,i)=>g.length>MG[b].length?i:b,0);
+    bars('month',MO.map(cap),MG,{hi:(x,i)=>i===busiest,tip:c=>` ${D.fmt.pct(c.raw)} signed up · ${D.fmt.pct(100*MG[c.dataIndex].length/n)} of all calls`});
+    bars('age',['18–24','25–34','35–44','45–54','55–64','65+'],[0,1,2,3,4,5].map(i=>rows.filter(r=>r.ab===i)));
+    bars('bal',['0 or less','1–1,000','1,001–5,000','Over 5,000'],[0,1,2,3].map(i=>rows.filter(r=>r.bb===i)));
+  }
+  const opt=k=>X[k].map((v,i)=>({v:i,t:cap(v.replace('.',''))}));
+  D.filters(document.getElementById('filters'),[
+    {key:'job',label:'Job',options:opt('job')},{key:'marital',label:'Marital status',options:opt('marital')},
+    {key:'education',label:'Education',options:opt('education')},{key:'contact',label:'Contact',options:opt('contact')},
+    {key:'housing',label:'Housing loan',options:opt('housing')},
+  ],render);
+  D.onTheme(()=>render(F));
+});
+</script>
+</body>
+</html>

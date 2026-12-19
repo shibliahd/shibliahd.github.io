@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Data Analyst Job Market Dashboard · Shibli Ahmed</title>
+<meta name="description" content="Interactive dashboard of 436 data analyst job postings: skills, experience, pay, remote work and who is hiring.">
+<link rel="stylesheet" href="../assets/dash.css?v=2">
+<style>:root{--accent:#257de0}@media (prefers-color-scheme:dark){:root{--accent:#5aa2ef}}</style>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><a href="/">← Shibli Ahmed</a><span><a href="https://github.com/shibliahd/wi-data-analyst-job-market">Python, SQL and full findings on GitHub</a></span></div>
+  <h1>Data Analyst Job Market Dashboard</h1>
+  <p class="lede">436 data analyst job postings I collected in late 2026, mostly Wisconsin and remote roles. Filter by region, work model and level to see which skills, experience and pay employers ask for.</p>
+  <div class="filters" id="filters"></div>
+  <div class="kpis" id="kpis"></div>
+  <div class="grid">
+    <div class="card wide">
+      <h2>Skills employers ask for</h2><p class="sub">Share of postings that name each skill</p>
+      <div class="chart"><canvas id="skills"></canvas></div>
+      <details class="table" id="skillsT"></details>
+    </div>
+    <div class="card">
+      <h2>Years of experience asked</h2><p class="sub">Share of postings, by minimum years</p>
+      <div class="chart"><canvas id="exp"></canvas></div>
+      <details class="table" id="expT"></details>
+    </div>
+    <div class="card">
+      <h2>Pay by level</h2><p class="sub">Median yearly pay, postings that list pay</p>
+      <div class="chart"><canvas id="pay"></canvas></div>
+      <details class="table" id="payT"></details>
+    </div>
+    <div class="card">
+      <h2>Remote, hybrid or on-site</h2><p class="sub">Share of postings</p>
+      <div class="chart"><canvas id="work"></canvas></div>
+      <details class="table" id="workT"></details>
+    </div>
+    <div class="card">
+      <h2>Who posts the most</h2><p class="sub">Companies with the most postings</p>
+      <div class="chart"><canvas id="co"></canvas></div>
+      <details class="table" id="coT"></details>
+    </div>
+  </div>
+  <p class="note">Data: postings I collected myself from job sites, de-duplicated from 477 to 436. Entry-friendly = asks for 2 years or less and is not a senior title. Pay is the midpoint of the range the employer posted, turned into a yearly figure; 260 postings list it (job-site estimates are left out). Skills are found by keyword in the job text.</p>
+</div>
+<script src="../assets/dash.js?v=2"></script>
+<script>
+
+fetch('data.json').then(r=>r.json()).then(DATA=>{
+  const C=DATA.cols, R=DATA.rows.map(a=>Object.fromEntries(C.map((c,i)=>[c,a[i]])));
+  const SK={sql:'SQL',excel:'Excel',power_bi:'Power BI',tableau:'Tableau',python:'Python',r_lang:'R',statistics:'Statistics',dashboards:'Dashboards / reporting',snowflake:'Snowflake',salesforce:'Salesforce',servicenow:'ServiceNow',google_analytics:'Google Analytics'};
+  R.forEach(r=>{r.lvl=r.entry?0:r.senior?2:1; const y=r.min_years; r.eb=y==null?4:y<=1?0:y<=2?1:y<=4?2:3});
+  const LV=['Entry-friendly','Other','Senior titles'], u=k=>[...new Set(R.map(r=>r[k]).filter(v=>v))].sort();
+  let F;
+  const pick=st=>R.filter(r=>(st.region==='all'||r.region===st.region)&&(st.work==='all'||r.work===st.work)&&(st.lvl==='all'||r.lvl==+st.lvl)&&(st.skill==='all'||r['skill_'+st.skill]));
+  const med=a=>{a=a.filter(v=>v!=null).sort((x,y)=>x-y);if(!a.length)return NaN;const m=a.length>>1;return a.length%2?a[m]:(a[m-1]+a[m])/2};
+  function render(st){
+    F=st; const t=D.theme(),A=t.accent, rows=pick(st), n=rows.length, pct=x=>n?100*x/n:NaN;
+    D.kpis(document.getElementById('kpis'),[
+      {l:'Postings',v:D.fmt.int(n),s:'in this view'},
+      {l:'Entry-friendly',v:D.fmt.pct(pct(rows.filter(r=>r.entry).length)),s:D.fmt.int(rows.filter(r=>r.entry).length)+' postings'},
+      {l:'Median pay',v:isFinite(med(rows.map(r=>r.pay)))?'$'+Math.round(med(rows.map(r=>r.pay))/1000)+'K':'–',s:rows.filter(r=>r.pay!=null).length+' postings list pay'},
+      {l:'Remote',v:D.fmt.pct(pct(rows.filter(r=>r.work==='Remote').length),0),s:'of postings'},
+      {l:'Name a certificate',v:D.fmt.pct(pct(rows.filter(r=>r.cert).length)),s:'any certificate'},
+    ]);
+    const S=DATA.skills.map(s=>[SK[s]||s,pct(rows.filter(r=>r['skill_'+s]).length),s]).sort((a,b)=>b[1]-a[1]).filter(v=>v[1]>0);
+    const top=S.length?S[0][1]:0;
+    D.chart('skills','bar',{labels:S.map(v=>v[0]),datasets:[{data:S.map(v=>v[1]),backgroundColor:S.map(v=>v[1]>=top-0.01?A:t.gray)}]},{mode:'nearest',yfmt:x=>x+'%',tip:c=>` ${D.fmt.pct(c.raw)} of postings`});
+    D.table('skillsT',['Skill','Share of postings'],S.map(v=>[v[0],D.fmt.pct(v[1])]));
+    const EL=['0–1 yrs','2 yrs','3–4 yrs','5+ yrs','Not stated'], E=EL.map((_,i)=>pct(rows.filter(r=>r.eb===i).length));
+    D.chart('exp','bar',{labels:EL,datasets:[{data:E,backgroundColor:E.map((v,i)=>i<2?A:t.gray)}]},{mode:'nearest',yfmt:x=>x+'%',tip:c=>` ${D.fmt.pct(c.raw)} of postings`});
+    D.table('expT',['Experience','Share'],EL.map((l,i)=>[l,D.fmt.pct(E[i])]));
+    const P=LV.map((l,i)=>{const x=rows.filter(r=>r.lvl===i);return [l,med(x.map(r=>r.pay)),x.filter(r=>r.pay!=null).length]});
+    D.chart('pay','bar',{labels:P.map(v=>v[0]),datasets:[{data:P.map(v=>v[1]),backgroundColor:[A,t.gray,t.gray]}]},{mode:'nearest',yfmt:x=>'$'+x/1000+'K',tip:c=>` $${D.fmt.int(c.raw)} median (${P[c.dataIndex][2]} postings)`});
+    D.table('payT',['Level','Postings with pay','Median pay'],P.map(v=>[v[0],v[2],isFinite(v[1])?'$'+D.fmt.int(v[1]):'–']));
+    const W=['Remote','Hybrid','On-site','Not listed'], WV=W.map(w=>pct(rows.filter(r=>r.work===w).length));
+    D.chart('work','bar',{labels:W,datasets:[{data:WV,backgroundColor:WV.map((v,i)=>i===0?A:t.gray)}]},{mode:'nearest',yfmt:x=>x+'%',tip:c=>` ${D.fmt.pct(c.raw)} of postings`});
+    D.table('workT',['Work model','Share'],W.map((w,i)=>[w,D.fmt.pct(WV[i])]));
+    const CO=[...D.group(rows,r=>r.company,()=>({n:0}),(a,r)=>a.n++)].map(([k,a])=>[k,a.n]).sort((a,b)=>b[1]-a[1]).slice(0,10);
+    D.chart('co','bar',{labels:CO.map(v=>v[0]),datasets:[{data:CO.map(v=>v[1]),backgroundColor:CO.map((v,i)=>i===0?A:t.gray)}]},{horizontal:true,mode:'nearest',tip:c=>` ${c.raw} postings`});
+    D.table('coT',['Company','Postings'],CO);
+  }
+  D.filters(document.getElementById('filters'),[
+    {key:'region',label:'Region',options:u('region').map(v=>({v,t:v}))},
+    {key:'work',label:'Work model',options:['Remote','Hybrid','On-site','Not listed'].map(v=>({v,t:v}))},
+    {key:'lvl',label:'Level',options:LV.map((l,i)=>({v:i,t:l}))},
+    {key:'skill',label:'Must mention',options:DATA.skills.map(s=>({v:s,t:SK[s]||s}))},
+  ],render);
+  D.onTheme(()=>render(F));
+});
+</script>
+</body>
+</html>

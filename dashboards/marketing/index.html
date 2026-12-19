@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Marketing Campaign Dashboard · Shibli Ahmed</title>
+<meta name="description" content="Interactive dashboard: who responds to a grocery chain's marketing campaigns, from 2,030 customers.">
+<link rel="stylesheet" href="../assets/dash.css?v=2">
+<style>:root{--accent:#7353c9}@media (prefers-color-scheme:dark){:root{--accent:#9b82e6}}</style>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><a href="/">← Shibli Ahmed</a><span><a href="https://github.com/shibliahd/marketing-campaign-analysis">SQL code and full findings on GitHub</a></span></div>
+  <h1>Marketing Campaign Dashboard</h1>
+  <p class="lede">2,030 customers of a grocery chain after cleaning out duplicates and impossible values. Filter by income, kids at home, education and marital status to see who said yes to the last campaign.</p>
+  <div class="filters" id="filters"></div>
+  <div class="kpis" id="kpis"></div>
+  <div class="grid">
+    <div class="card">
+      <h2>Past buyers say yes again</h2><p class="sub">Response to the last campaign, by past campaigns accepted</p>
+      <div class="chart"><canvas id="past"></canvas></div>
+      <details class="table" id="pastT"></details>
+    </div>
+    <div class="card">
+      <h2>Recent shoppers respond more</h2><p class="sub">Response rate, by days since last purchase</p>
+      <div class="chart"><canvas id="rec"></canvas></div>
+      <details class="table" id="recT"></details>
+    </div>
+    <div class="card">
+      <h2>Response by income</h2><p class="sub">Response rate, by yearly household income</p>
+      <div class="chart"><canvas id="inc"></canvas></div>
+      <details class="table" id="incT"></details>
+    </div>
+    <div class="card">
+      <h2>Response by kids at home</h2><p class="sub">Response rate, by number of kids and teens at home</p>
+      <div class="chart"><canvas id="kids"></canvas></div>
+      <details class="table" id="kidsT"></details>
+    </div>
+    <div class="card">
+      <h2>Where the money goes</h2><p class="sub">Share of spend, by product</p>
+      <div class="chart"><canvas id="mix"></canvas></div>
+      <details class="table" id="mixT"></details>
+    </div>
+    <div class="card">
+      <h2>How they buy</h2><p class="sub">Share of purchases, by channel</p>
+      <div class="chart"><canvas id="chan"></canvas></div>
+      <details class="table" id="chanT"></details>
+    </div>
+  </div>
+  <p class="note">Data: <a href="https://www.kaggle.com/datasets/imakash3011/customer-personality-analysis">Kaggle, Customer Personality Analysis</a>. 182 duplicate customers, 24 blank incomes, 3 birth years before 1940 and one income of 666,666 were removed. Spend covers the last 2 years.</p>
+</div>
+<script src="../assets/dash.js?v=2"></script>
+<script>
+
+fetch('data.json').then(r=>r.json()).then(DATA=>{
+  const C=DATA.cols, R=DATA.rows.map(a=>Object.fromEntries(C.map((c,i)=>[c,a[i]])));
+  R.forEach(r=>{r.spend=r.wine+r.fruit+r.meat+r.fish+r.sweet+r.gold;
+    r.ib=r.inc<30000?0:r.inc<50000?1:r.inc<70000?2:r.inc<90000?3:4; r.rb=Math.min(4,Math.floor(r.rec/20)); r.pb=Math.min(2,r.past)});
+  const IB=['Under 30K','30K–50K','50K–70K','70K–90K','90K+'], edus=[...new Set(R.map(r=>r.edu))].sort(), mars=[...new Set(R.map(r=>r.mar))].sort();
+  let F;
+  const pick=st=>R.filter(r=>(st.inc==='all'||r.ib==+st.inc)&&(st.kids==='all'||r.kids==+st.kids)&&(st.edu==='all'||r.edu===st.edu)&&(st.mar==='all'||r.mar===st.mar));
+  const rate=x=>x.length?100*D.sum(x,r=>r.resp)/x.length:NaN;
+  function bars(id,labels,groups,hi){
+    const t=D.theme(),A=t.accent, v=groups.map(rate), mx=Math.max(...v.filter(isFinite));
+    D.chart(id,'bar',{labels,datasets:[{data:v,backgroundColor:v.map(x=>x===mx?A:t.gray)}]},{mode:'nearest',yfmt:x=>x+'%',tip:c=>` ${D.fmt.pct(c.raw)} said yes (${D.fmt.int(groups[c.dataIndex].length)} customers)`});
+    D.table(id+'T',['Group','Customers','Response'],labels.map((l,i)=>[l,D.fmt.int(groups[i].length),D.fmt.pct(v[i])]));
+  }
+  function render(st){
+    F=st; const t=D.theme(),A=t.accent, rows=pick(st), n=rows.length;
+    D.kpis(document.getElementById('kpis'),[
+      {l:'Customers',v:D.fmt.int(n),s:'after cleaning'},
+      {l:'Said yes to last campaign',v:D.fmt.pct(rate(rows)),s:D.fmt.int(D.sum(rows,r=>r.resp))+' customers'},
+      {l:'Average spend',v:'$'+D.fmt.int(D.sum(rows,r=>r.spend)/n),s:'per customer, 2 years'},
+      {l:'Deal purchases',v:D.fmt.num(D.sum(rows,r=>r.deals)/n),s:'average per customer'},
+      {l:'Accepted a past offer',v:D.fmt.pct(100*rows.filter(r=>r.past>0).length/n),s:'at least one of five'},
+    ]);
+    bars('past',['None','1 campaign','2 or more'],[0,1,2].map(i=>rows.filter(r=>r.pb===i)));
+    bars('rec',['0–19 days','20–39','40–59','60–79','80–99'],[0,1,2,3,4].map(i=>rows.filter(r=>r.rb===i)));
+    bars('inc',IB,[0,1,2,3,4].map(i=>rows.filter(r=>r.ib===i)));
+    bars('kids',['None','1','2','3'],[0,1,2,3].map(i=>rows.filter(r=>r.kids===i)));
+    const P=[['Wine','wine'],['Meat','meat'],['Gold','gold'],['Fish','fish'],['Sweets','sweet'],['Fruit','fruit']].map(([l,k])=>[l,D.sum(rows,r=>r[k])]), ts=D.sum(P,p=>p[1]);
+    P.sort((a,b)=>b[1]-a[1]);
+    D.chart('mix','bar',{labels:P.map(p=>p[0]),datasets:[{data:P.map(p=>100*p[1]/ts),backgroundColor:P.map((p,i)=>i===0?A:t.gray)}]},{horizontal:true,mode:'nearest',yfmt:x=>x+'%',tip:c=>` ${D.fmt.pct(c.raw)} of spend ($${D.fmt.int(P[c.dataIndex][1])})`});
+    D.table('mixT',['Product','Spend','Share'],P.map(p=>[p[0],'$'+D.fmt.int(p[1]),D.fmt.pct(100*p[1]/ts)]));
+    const H=[['Store','store'],['Web','web'],['Catalog','cat']].map(([l,k])=>[l,D.sum(rows,r=>r[k])]), th=D.sum(H,h=>h[1]);
+    D.chart('chan','bar',{labels:H.map(h=>h[0]),datasets:[{data:H.map(h=>100*h[1]/th),backgroundColor:[A,t.gray,t.gray]}]},{mode:'nearest',yfmt:x=>x+'%',tip:c=>` ${D.fmt.pct(c.raw)} of purchases`});
+    D.table('chanT',['Channel','Purchases','Share'],H.map(h=>[h[0],D.fmt.int(h[1]),D.fmt.pct(100*h[1]/th)]));
+  }
+  D.filters(document.getElementById('filters'),[
+    {key:'inc',label:'Income',options:IB.map((b,i)=>({v:i,t:b}))},
+    {key:'kids',label:'Kids at home',options:[0,1,2,3].map(k=>({v:k,t:k===0?'None':k}))},
+    {key:'edu',label:'Education',options:edus.map(e=>({v:e,t:e}))},
+    {key:'mar',label:'Marital status',options:mars.map(e=>({v:e,t:e}))},
+  ],render);
+  D.onTheme(()=>render(F));
+});
+</script>
+</body>
+</html>
